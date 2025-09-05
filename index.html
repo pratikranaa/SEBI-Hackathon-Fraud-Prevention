@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FinSentinel.ai - Interactive Solution Proposal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Fintech Trust Palette -->
+    <!-- Application Structure Plan: The application is structured as a dual-interface SPA to cater to the two distinct user groups identified in the report: Retail Investors and Regulators. A top navigation bar allows seamless switching between the 'Investor Portal' (the default, task-oriented view for verifying information) and the 'Regulatory Dashboard' (a data-dense, analytical view). This separation avoids cognitive overload and presents a clear, tailored user experience for each audience. The structure flows from a high-level interactive tool for the public down to a detailed monitoring system for authorities, directly reflecting the solution's two-pronged approach to fraud prevention. -->
+    <!-- Visualization & Content Choices: 
+    1. Investor Verification Tool: Report Info -> Need for instant fraud check. Goal -> Empower investors. Viz/Method -> Interactive form (textarea, buttons) with a dynamic results pane. Interaction -> User inputs text/URL, clicks 'Analyze', and receives a color-coded risk score and AI-generated explanation. Justification -> A direct, task-focused interface is the most effective way for users to get immediate value. Library/Method -> Vanilla JS for DOM manipulation.
+    2. Regulatory Dashboard - Top Flagged Stocks: Report Info -> Monitoring suspicious stock activity. Goal -> Show market trends. Viz/Method -> Vertical Bar Chart. Interaction -> Hover tooltips show details. A filter allows changing the time-frame, which dynamically updates the chart. Justification -> Bar charts are ideal for comparing discrete items (stocks) and showing rankings. Library/Method -> Chart.js on Canvas.
+    3. Regulatory Dashboard - Fraud Type Distribution: Report Info -> Different types of fraud. Goal -> Organize & show proportions. Viz/Method -> Donut Chart. Interaction -> Hover tooltips show percentages. Justification -> A donut chart effectively displays the proportional breakdown of threat categories at a glance. Library/Method -> Chart.js on Canvas.
+    4. Tech Stack: Report Info -> Details of the tech stack. Goal -> Inform. Viz/Method -> A structured HTML/CSS diagram. Justification -> A visual diagram is more engaging and easier to understand than a simple text list. Library/Method -> HTML/CSS with Tailwind.
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .chart-container { position: relative; width: 100%; height: 320px; max-height: 400px; }
+        @media (min-width: 640px) { .chart-container { height: 350px; } }
+        .risk-low { border-left-color: #28a745; }
+        .risk-medium { border-left-color: #ffc107; }
+        .risk-high { border-left-color: #dc3545; }
+        .tab-active { border-color: #3A5FCD; color: #3A5FCD; background-color: #EFF2F9; }
+        .tab-inactive { border-color: transparent; color: #6C757D; }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3A5FCD;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800">
+
+    <div id="app" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        
+        <header class="text-center mb-10">
+            <h1 class="text-4xl md:text-5xl font-bold text-gray-900">FinSentinel.ai</h1>
+            <p class="mt-2 text-lg text-gray-600">An AI-Powered Fraud Prevention Ecosystem for Indian Securities Markets</p>
+        </header>
+
+        <nav class="mb-8 flex justify-center border border-gray-200 rounded-lg p-1 bg-white shadow-sm max-w-md mx-auto">
+            <button id="investor-tab" class="nav-tab tab-active w-1/2 text-center py-2 px-4 rounded-md font-semibold transition-all duration-300">Investor Portal</button>
+            <button id="regulator-tab" class="nav-tab tab-inactive w-1/2 text-center py-2 px-4 rounded-md font-semibold transition-all duration-300">Regulatory Dashboard</button>
+        </nav>
+
+        <main>
+            <div id="investor-view">
+                <section id="verification-tool" class="bg-white p-6 md:p-8 rounded-2xl shadow-lg border border-gray-100">
+                    <h2 class="text-2xl font-bold text-center mb-1">Instant Fraud Check</h2>
+                    <p class="text-center text-gray-500 mb-6">Received a suspicious tip, link, or document? Verify it here.</p>
+                    <div class="max-w-3xl mx-auto">
+                        <textarea id="userInput" class="w-full h-32 p-4 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all" placeholder="Paste a message, URL, or describe a video... e.g., 'Guaranteed 30% monthly return on XYZ stock, join our Telegram group now!'"></textarea>
+                        <div class="mt-4 flex flex-col sm:flex-row justify-center items-center gap-4">
+                            <button id="analyze-btn" class="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-lg transition-transform transform hover:scale-105">
+                                Analyze Now
+                            </button>
+                        </div>
+                    </div>
+                    <div id="result-container" class="mt-8 max-w-3xl mx-auto hidden">
+                        <div class="flex items-center justify-center mb-4" id="loader-container">
+                             <div class="loader"></div>
+                             <p class="ml-3 text-gray-600 font-medium">Analyzing with FinSentinel AI...</p>
+                        </div>
+                        <div id="result-content" class="hidden">
+                            <h3 class="text-xl font-semibold mb-3 text-center">Analysis Result</h3>
+                            <div id="result-card" class="p-5 rounded-lg border-l-4 bg-gray-50">
+                                <div class="flex items-center mb-2">
+                                    <span id="risk-level-icon" class="text-2xl mr-3"></span>
+                                    <h4 id="risk-level-text" class="text-xl font-bold"></h4>
+                                </div>
+                                <p id="risk-explanation" class="text-gray-700"></p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="fraud-types" class="mt-12">
+                     <h2 class="text-3xl font-bold text-center mb-2">Tackling All Angles of Market Fraud</h2>
+                     <p class="text-center text-gray-500 mb-8 max-w-3xl mx-auto">Our AI is trained to detect a wide range of deceptive tactics used to mislead investors, providing a comprehensive safety net.</p>
+                     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                        <div class="bg-white p-6 rounded-lg border border-gray-200 hover:shadow-xl transition-shadow">
+                            <h3 class="font-bold text-lg mb-2">Advisor Impersonation & Ponzi Schemes</h3>
+                            <p class="text-gray-600">Flags fraudulent advisors promising unrealistic returns and verifies credentials against the official SEBI database.</p>
+                        </div>
+                        <div class="bg-white p-6 rounded-lg border border-gray-200 hover:shadow-xl transition-shadow">
+                            <h3 class="font-bold text-lg mb-2">Deepfake Videos & Fake Documents</h3>
+                            <p class="text-gray-600">Analyzes video and audio for signs of AI manipulation and cross-references documents for authenticity.</p>
+                        </div>
+                        <div class="bg-white p-6 rounded-lg border border-gray-200 hover:shadow-xl transition-shadow">
+                            <h3 class="font-bold text-lg mb-2">Social Media Manipulation</h3>
+                            <p class="text-gray-600">Detects coordinated "pump-and-dump" schemes in WhatsApp & Telegram groups by analyzing message patterns.</p>
+                        </div>
+                         <div class="bg-white p-6 rounded-lg border border-gray-200 hover:shadow-xl transition-shadow">
+                            <h3 class="font-bold text-lg mb-2">Fake IPO Allotment Scams</h3>
+                            <p class="text-gray-600">Identifies fraudsters posing as registered intermediaries luring investors with false promises of guaranteed IPO allotments.</p>
+                        </div>
+                         <div class="bg-white p-6 rounded-lg border border-gray-200 hover:shadow-xl transition-shadow">
+                            <h3 class="font-bold text-lg mb-2">Fraudulent Trading Apps</h3>
+                            <p class="text-gray-600">Scans for fake trading apps with names or designs similar to trusted firms, protecting investors from fictitious platforms.</p>
+                        </div>
+                         <div class="bg-white p-6 rounded-lg border border-gray-200 hover:shadow-xl transition-shadow">
+                            <h3 class="font-bold text-lg mb-2">Misleading Corporate Announcements</h3>
+                            <p class="text-gray-600">Cross-verifies company announcements against historical data to flag potential falsehoods and market manipulation attempts.</p>
+                        </div>
+                     </div>
+                </section>
+
+            </div>
+
+            <div id="regulator-view" class="hidden">
+                <section id="regulator-dashboard">
+                    <div class="text-center mb-8">
+                        <h2 class="text-3xl font-bold">Market Integrity Dashboard</h2>
+                        <p class="text-gray-500 max-w-3xl mx-auto">A consolidated, real-time view of emerging threats and suspicious activities across the digital landscape for proactive intervention.</p>
+                    </div>
+                    <div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
+                        
+                        <div class="lg:col-span-3 bg-white p-6 rounded-2xl shadow-lg border border-gray-100">
+                           <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4">
+                                <div>
+                                    <h3 class="text-xl font-bold">Top Flagged Stocks</h3>
+                                    <p class="text-sm text-gray-500">Stocks with highest suspicious social media activity.</p>
+                                </div>
+                                <div id="chart-filter" class="flex-shrink-0 mt-3 sm:mt-0">
+                                    <button data-period="24h" class="time-filter-btn bg-blue-100 text-blue-700 py-1 px-3 rounded-md text-sm font-semibold">24h</button>
+                                    <button data-period="7d" class="time-filter-btn text-gray-500 py-1 px-3 rounded-md text-sm font-semibold">7d</button>
+                                    <button data-period="30d" class="time-filter-btn text-gray-500 py-1 px-3 rounded-md text-sm font-semibold">30d</button>
+                                </div>
+                            </div>
+                            <div class="chart-container">
+                                <canvas id="flaggedStocksChart"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-2 bg-white p-6 rounded-2xl shadow-lg border border-gray-100">
+                             <h3 class="text-xl font-bold mb-1">Fraud Type Distribution</h3>
+                             <p class="text-sm text-gray-500 mb-4">Breakdown of all detected threats.</p>
+                            <div class="chart-container">
+                                <canvas id="fraudTypesChart"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-5 bg-white p-6 rounded-2xl shadow-lg border border-gray-100">
+                             <h3 class="text-xl font-bold mb-4">Real-time Threat Feed</h3>
+                             <div class="space-y-4 h-64 overflow-y-auto pr-2">
+                                <div class="p-3 bg-red-50 border border-red-200 rounded-lg">
+                                    <p class="font-semibold text-red-800">High Risk: Coordinated "Pump" detected for <span class="font-bold">MICROCAP.NS</span> on Telegram.</p>
+                                    <p class="text-sm text-red-600">Source: 5+ channels | Volume Spike: +320% | Time: Just now</p>
+                                </div>
+                                <div class="p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+                                    <p class="font-semibold text-yellow-800">Medium Risk: Potential Deepfake video of CEO of <span class="font-bold">BIGCORP.BO</span> circulating on WhatsApp.</p>
+                                    <p class="text-sm text-yellow-600">Source: Multiple user submissions | Time: 2 mins ago</p>
+                                </div>
+                                 <div class="p-3 bg-red-50 border border-red-200 rounded-lg">
+                                    <p class="font-semibold text-red-800">High Risk: Unregistered advisor "Market Guru" promising 50% returns on <span class="font-bold">NEWSTOCK.NS</span>.</p>
+                                    <p class="text-sm text-red-600">Source: Facebook Ad Campaign | Time: 15 mins ago</p>
+                                </div>
+                                <div class="p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+                                    <p class="font-semibold text-yellow-800">Medium Risk: Anomalous corporate announcement from <span class="font-bold">XYZLTD.NS</span> regarding a new factory.</p>
+                                    <p class="text-sm text-yellow-600">Source: Exchange Filing | Deviation from historicals detected | Time: 45 mins ago</p>
+                                </div>
+                             </div>
+                        </div>
+
+                    </div>
+                </section>
+            </div>
+
+            <section id="tech-stack" class="mt-12 text-center">
+                 <h2 class="text-3xl font-bold mb-2">An Innovative & Robust Technology Stack</h2>
+                 <p class="text-center text-gray-500 mb-8 max-w-3xl mx-auto">Our solution is built on a modern, scalable, and secure foundation, leveraging advanced AI to deliver real-time, actionable insights.</p>
+                <div class="max-w-4xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-8 text-left">
+                    <div class="bg-white p-6 rounded-lg border border-gray-200">
+                        <h3 class="font-bold text-lg mb-2 text-blue-600">AI & NLP Core</h3>
+                        <ul class="list-disc list-inside text-gray-600 space-y-1">
+                            <li>Classification Models</li>
+                            <li>Anomaly Detection</li>
+                            <li>Large Language Models (LLMs)</li>
+                            <li>Deepfake Detection</li>
+                        </ul>
+                    </div>
+                    <div class="bg-white p-6 rounded-lg border border-gray-200">
+                        <h3 class="font-bold text-lg mb-2 text-blue-600">Infrastructure</h3>
+                         <ul class="list-disc list-inside text-gray-600 space-y-1">
+                            <li>Python (FastAPI) Backend</li>
+                            <li>PostgreSQL & Vector DB</li>
+                            <li>React Frontend</li>
+                            <li>Cloud-Native on GCP/AWS</li>
+                        </ul>
+                    </div>
+                    <div class="bg-white p-6 rounded-lg border border-gray-200">
+                        <h3 class="font-bold text-lg mb-2 text-blue-600">Security & Compliance</h3>
+                         <ul class="list-disc list-inside text-gray-600 space-y-1">
+                            <li>End-to-End Encryption</li>
+                            <li>OAuth 2.0 Authentication</li>
+                            <li>Privacy-First Design</li>
+                            <li>SEBI Guideline Alignment</li>
+                        </ul>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const investorTab = document.getElementById('investor-tab');
+            const regulatorTab = document.getElementById('regulator-tab');
+            const investorView = document.getElementById('investor-view');
+            const regulatorView = document.getElementById('regulator-view');
+
+            let flaggedStocksChart, fraudTypesChart;
+
+            const tabViews = {
+                investor: { tab: investorTab, view: investorView },
+                regulator: { tab: regulatorTab, view: regulatorView }
+            };
+
+            function switchView(viewName) {
+                Object.keys(tabViews).forEach(key => {
+                    const isTarget = key === viewName;
+                    tabViews[key].tab.classList.toggle('tab-active', isTarget);
+                    tabViews[key].tab.classList.toggle('tab-inactive', !isTarget);
+                    tabViews[key].view.classList.toggle('hidden', !isTarget);
+                });
+
+                if (viewName === 'regulator' && !flaggedStocksChart) {
+                    initRegulatorCharts();
+                }
+            }
+
+            investorTab.addEventListener('click', () => switchView('investor'));
+            regulatorTab.addEventListener('click', () => switchView('regulator'));
+
+            const analyzeBtn = document.getElementById('analyze-btn');
+            const userInput = document.getElementById('userInput');
+            const resultContainer = document.getElementById('result-container');
+            const loaderContainer = document.getElementById('loader-container');
+            const resultContent = document.getElementById('result-content');
+            const resultCard = document.getElementById('result-card');
+            const riskLevelIcon = document.getElementById('risk-level-icon');
+            const riskLevelText = document.getElementById('risk-level-text');
+            const riskExplanation = document.getElementById('risk-explanation');
+
+            analyzeBtn.addEventListener('click', () => {
+                const text = userInput.value.toLowerCase();
+                if (!text.trim()) return;
+
+                resultContainer.classList.remove('hidden');
+                loaderContainer.style.display = 'flex';
+                resultContent.classList.add('hidden');
+                resultCard.className = 'p-5 rounded-lg border-l-4 bg-gray-50';
+
+                setTimeout(() => {
+                    let result;
+                    if (text.includes('guaranteed') || text.includes('30%') || text.includes('sure return')) {
+                        result = {
+                            level: 'High Risk',
+                            icon: '❗',
+                            explanation: 'AI analysis suggests this content exhibits strong signs of a Ponzi scheme or fraudulent investment offer. Promises of "guaranteed" or unusually high returns are a major red flag.',
+                            className: 'risk-high'
+                        };
+                    } else if (text.includes('pump') || text.includes('telegram') || text.includes('moon')) {
+                        result = {
+                            level: 'Medium Risk',
+                            icon: '⚠️',
+                            explanation: 'AI analysis indicates this message contains language commonly used in "pump-and-dump" schemes. Coordinated buying in private groups can lead to significant losses for late investors.',
+                            className: 'risk-medium'
+                        };
+                    } else {
+                        result = {
+                            level: 'Low Risk',
+                            icon: '✅',
+                            explanation: 'AI analysis did not find immediate signs of common fraudulent activities. However, always conduct your own research and due diligence before investing.',
+                            className: 'risk-low'
+                        };
+                    }
+
+                    riskLevelText.textContent = result.level;
+                    riskLevelIcon.textContent = result.icon;
+                    riskExplanation.textContent = result.explanation;
+                    resultCard.classList.add(result.className);
+                    
+                    loaderContainer.style.display = 'none';
+                    resultContent.classList.remove('hidden');
+
+                }, 1500);
+            });
+
+            const stockData = {
+                '24h': { labels: ['ZEE.NS', 'IDEA.BO', 'RPOWER.NS', 'YESBNK.NS', 'SUZLON.NS'], data: [92, 85, 78, 65, 52] },
+                '7d': { labels: ['RPOWER.NS', 'IDEA.BO', 'YESBNK.NS', 'GTLINFRA.NS', 'INFIBEAM.NS'], data: [450, 410, 380, 320, 250] },
+                '30d': { labels: ['YESBNK.NS', 'IDEA.BO', 'RPOWER.NS', 'SUZLON.NS', 'PNB.NS'], data: [1205, 1100, 950, 880, 760] }
+            };
+
+            function initRegulatorCharts() {
+                const flaggedStocksCtx = document.getElementById('flaggedStocksChart').getContext('2d');
+                flaggedStocksChart = new Chart(flaggedStocksCtx, {
+                    type: 'bar',
+                    data: {
+                        labels: stockData['24h'].labels,
+                        datasets: [{
+                            label: 'Suspicious Mentions',
+                            data: stockData['24h'].data,
+                            backgroundColor: '#3A5FCD',
+                            borderColor: '#3A5FCD',
+                            borderWidth: 1,
+                            borderRadius: 4
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        indexAxis: 'y',
+                        scales: {
+                            x: { beginAtZero: true, grid: { display: false } },
+                            y: { grid: { display: true, drawBorder: false } }
+                        },
+                        plugins: { legend: { display: false } }
+                    }
+                });
+
+                const fraudTypesCtx = document.getElementById('fraudTypesChart').getContext('2d');
+                fraudTypesChart = new Chart(fraudTypesCtx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['Pump & Dump', 'Advisor Impersonation', 'Deepfake', 'Ponzi Scheme', 'Other'],
+                        datasets: [{
+                            data: [45, 25, 15, 10, 5],
+                            backgroundColor: ['#3A5FCD', '#5D7DE5', '#809BFC', '#A3B9FF', '#C6D6FF'],
+                            borderColor: '#ffffff',
+                            borderWidth: 2
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                position: 'bottom',
+                                labels: { boxWidth: 12, padding: 15 }
+                            }
+                        }
+                    }
+                });
+
+                document.querySelectorAll('.time-filter-btn').forEach(button => {
+                    button.addEventListener('click', (e) => {
+                        const period = e.target.dataset.period;
+                        
+                        document.querySelectorAll('.time-filter-btn').forEach(btn => {
+                            btn.classList.remove('bg-blue-100', 'text-blue-700');
+                            btn.classList.add('text-gray-500');
+                        });
+                        e.target.classList.add('bg-blue-100', 'text-blue-700');
+                        e.target.classList.remove('text-gray-500');
+
+                        flaggedStocksChart.data.labels = stockData[period].labels;
+                        flaggedStocksChart.data.datasets[0].data = stockData[period].data;
+                        flaggedStocksChart.update();
+                    });
+                });
+            }
+        });
+    </script>
+</body>
+</html>
